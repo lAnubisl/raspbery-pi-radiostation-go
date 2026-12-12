@@ -1,0 +1,19 @@
+/bin/
+*.exe
+/music/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.env
+!*.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.log
+coverage.out
+.cache/
+.vscode/
+.idea/

@@ -1,0 +1,60 @@
+{{define "content"}}
+  <main class="shell">
+    <header class="masthead">
+      <a class="brand" href="/" aria-label="Radio station home"><span class="brand-icon" aria-hidden="true">◉</span> RADIO STATION</a>
+      <span class="masthead-note">Local broadcast <span class="dot"></span></span>
+    </header>
+    <div class="heading"><div><p class="eyebrow">YOUR MUSIC. ONE SHARED STREAM.</p><h1>Broadcast control</h1></div><span class="heading-note">Music close to home.</span></div>
+    <p id="connection" class="connection" role="status" hidden>Radio station disconnected. Reconnecting…</p>
+    <section class="on-air card" aria-label="Broadcast status">
+      <div id="air-status" hx-get="/ui/status" hx-trigger="every 1s, libraryChanged from:body" hx-swap="innerHTML" hx-request='{"timeout":5000}'>{{template "status" .}}</div>
+      <form id="seek-form" class="seek-controls" hx-post="/ui/seek" hx-trigger="change" hx-target="#notice" hx-disabled-elt="find input" hx-request='{"timeout":5000}'>
+        <input id="seek-track" type="hidden" name="track" value="{{.Track}}">
+        <div class="seek-heading"><label for="seek-position">Shared stream position</label><output id="seek-time" for="seek-position">{{position .PositionSeconds}} / {{position .DurationSeconds}}</output></div>
+        <input id="seek-position" type="range" name="seconds" min="0" max="{{.DurationSeconds}}" step="any" value="{{.PositionSeconds}}" aria-label="Seek within the current track" {{if not .DurationSeconds}}disabled{{end}}>
+        <p>Seeking changes the position for all listeners.</p>
+      </form>
+      <div class="player-bar">
+        <button id="listen" class="button primary" type="button">▶ Listen live</button>
+		<button id="next-track" class="button" type="button" hx-post="/ui/next" hx-target="#notice" hx-disabled-elt="this" hx-request='{"timeout":5000}' {{if not .Track}}disabled{{end}}>Next track →</button>
+        <audio id="player" preload="none"></audio>
+        <span id="player-message" role="status">Connect to the shared stream</span>
+        <label class="volume">Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="0.8" aria-label="Volume"></label>
+      </div>
+    </section>
+    <div class="workspace">
+      <section class="library card" aria-labelledby="library-title">
+        <div class="section-heading"><div><p class="eyebrow">MUSIC ON AIR</p><h2 id="library-title">Music library</h2></div><button class="button subtle" type="button" hx-get="/ui/library" hx-target="#library" hx-request='{"timeout":10000}'>↻ Refresh</button></div>
+        <div id="library" hx-get="/ui/library" hx-trigger="load, libraryChanged from:body" hx-request='{"timeout":10000}'><p class="muted">Loading files…</p></div>
+        <p class="library-footnote">Files are listed alphabetically. Playback continues with the next file after the selected track.<br>The current track and the last available track cannot be deleted.</p>
+      </section>
+      <aside class="upload card" aria-labelledby="upload-title">
+        <p class="eyebrow">GROW YOUR COLLECTION</p><h2 id="upload-title">Add music</h2>
+        <form id="upload-form" action="/ui/upload" method="post" enctype="multipart/form-data" hx-post="/ui/upload" hx-encoding="multipart/form-data" hx-target="#notice" hx-disabled-elt="find button, find input" hx-request='{"timeout":0}'>
+          <label class="file-picker" for="files"><span class="upload-icon" aria-hidden="true">↑</span><strong>Choose MP3 files</strong><span>You can select multiple files</span><input id="files" type="file" name="files" accept=".mp3,audio/mpeg" multiple required></label>
+          <p id="selection" class="selection">No files selected</p>
+          <button class="button primary upload-button" type="submit">Upload to library <span aria-hidden="true">↗</span></button>
+          <div id="upload-progress" hidden><progress id="progress" max="100" value="0" aria-label="Upload progress"></progress><p id="upload-state" class="muted" role="status">Uploading…</p></div>
+        </form>
+        <div class="format-note"><strong>Supported MP3 format</strong><p>CBR 128 or 192 kbps<br>44.1 kHz · two channels</p><p>Up to 20 files and 512 MB per upload. Files are validated before being added.</p></div>
+      </aside>
+    </div>
+    <div id="notice" role="status" aria-live="polite"></div>
+    <footer><span>Raspberry Pi Radio</span><span>Playback pauses when there are no listeners.</span></footer>
+    <noscript><p class="notice error">Enable JavaScript to update the status and manage files.</p></noscript>
+  </main>
+{{end}}
+
+{{define "status"}}
+<div class="air-top" data-track="{{.Track}}" data-state="{{.State}}" data-position="{{.PositionSeconds}}" data-duration="{{.DurationSeconds}}" data-seek-revision="{{.SeekRevision}}"><span class="eyebrow">NOW ON AIR</span><span class="state {{.State}}"><span class="dot"></span>{{state .State}}</span></div>
+<div class="air-content"><div class="record" aria-hidden="true"><span>◉</span></div><div class="track-info"><h2>{{if .Track}}{{.Track}}{{else}}Waiting for listeners{{end}}</h2><p>{{if eq .State "paused"}}Playback resumes when a listener connects{{else if eq .State "streaming"}}One shared stream for all listeners{{else}}Radio station status{{end}}</p><div class="track-position"><span class="eyebrow">TRACK POSITION</span><time>{{position .PositionSeconds}} / {{position .DurationSeconds}}</time></div></div></div>
+<div class="air-metrics"><div><strong>{{.Listeners}}</strong><span>Current listeners</span></div><div><strong>{{.Tracks}}</strong><span>Tracks in queue</span></div><div><strong class="mode">{{if eq .Mode "shuffle"}}Shuffle{{else}}Sequential{{end}}</strong><span>Playback mode</span></div></div>
+{{end}}
+
+{{define "library"}}
+{{if .Error}}<p class="notice error">{{.Error}}</p>{{else}}
+<div class="list-caption"><span>{{len .Files}} files</span><span>MP3 / local library</span></div>
+<ul class="file-list">{{range .Files}}<li class="file-row{{if .Current}} current{{end}}"><span class="file-icon" aria-hidden="true">♫</span><div class="file-info"><strong>{{.Name}}</strong><span>{{size .Size}}{{if .DurationSeconds}} · {{position .DurationSeconds}}{{end}}{{if .Current}} <span class="playing-label">· Current track</span>{{end}}</span></div><div class="file-actions"><button class="button play" type="button" hx-post="/ui/play?name={{urlquery .Name}}" hx-target="#notice" hx-disabled-elt="this" hx-request='{"timeout":0}' aria-label="Play {{.Name}}">▶ Play</button><button class="button delete" type="button" hx-post="/ui/delete?name={{urlquery .Name}}" hx-target="#notice" hx-confirm="Delete “{{.Name}}” from the library?" hx-disabled-elt="this" {{if .Current}}disabled title="Wait for the current track to change"{{end}} aria-label="Delete {{.Name}}">Delete</button></div></li>{{else}}<li class="empty">No MP3 files in the library yet. Add music using the upload form.</li>{{end}}</ul>
+{{end}}{{end}}
+
+{{define "notice"}}<p class="notice{{if .Error}} error{{else}} success{{end}}">{{.Message}}</p>{{end}}

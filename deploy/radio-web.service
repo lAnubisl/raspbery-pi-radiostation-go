@@ -1,0 +1,29 @@
+[Unit]
+Description=Local MP3 radio
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+User=radio
+Group=radio
+EnvironmentFile=/etc/radio/radio.env
+WorkingDirectory=/opt/radio
+ExecStart=/opt/radio/radio
+StateDirectory=radio
+StateDirectoryMode=0750
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=5s
+KillSignal=SIGTERM
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
