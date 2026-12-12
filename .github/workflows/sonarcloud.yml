@@ -10,12 +10,11 @@ permissions:
 
 env:
   SONAR_URL: https://sonarcloud.io
-  SONAR_ORGANIZATION_NAME: ${{ vars.SONAR_ORGANIZATION_NAME }}
-  SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+  SONAR_ORGANIZATION_NAME: lanubisl
+  SONAR_PROJECT_KEY: raspbery-pi-radiostation-go
 
 jobs:
   sonarcloud:
-    if: ${{ vars.SONAR_ORGANIZATION_NAME != '' && vars.SONAR_PROJECT_KEY != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
