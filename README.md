@@ -336,7 +336,7 @@ the same URL after restart; automatic reconnection depends on the player.
 
 ## Woodpecker CI
 
-See the [Woodpecker deployment guide](docs/woodpecker.md) for the test/build/deploy
+See the [Woodpecker deployment guide](docs/woodpecker.md) for the build/deploy
 pipeline, required secrets, existing service layout, health checks, and rollback behavior.
 
 ## Validation and diagnostics

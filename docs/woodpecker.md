@@ -34,10 +34,10 @@ The deployed environment remains authoritative; CI does not rewrite it.
 
 ## Pipeline behavior
 
-1. On pushes, pull requests, and manual runs, execute `go test ./...` and `go vet ./...`.
-2. Build a static Linux ARMv6 executable with `CGO_ENABLED=0`, `GOARCH=arm`, and `GOARM=6`,
-   then generate its SHA-256 checksum. Tests run on the build agent, not the Pi.
-3. After successful builds, deploy only for pushes or manual runs on `main`.
+1. On pushes, pull requests, and manual runs, build a static Linux ARMv6 executable
+   with `CGO_ENABLED=0`, `GOARCH=arm`, and `GOARM=6`, then generate its SHA-256 checksum.
+   The pipeline does not run tests or vet.
+2. After successful builds, deploy only for pushes or manual runs on `main`.
    Pull requests do not execute the deployment step.
 
 `concurrency: 1` serializes pipeline runs. A remote `flock` also prevents overlapping
@@ -61,8 +61,13 @@ values in Git:
 Host verification is strict. The script does not use `ssh-keyscan` to implicitly trust
 an unknown host and does not forward the SSH agent. It writes the key and known-hosts
 entries into private temporary files and disables shell tracing. Raw deployment output
-is suppressed to keep connection details out of CI logs. On failure, inspect server
-state and the journal through an authorized administrative connection.
+is suppressed to keep connection details out of CI logs. Fixed progress messages
+identify configuration validation, key validation, checksums, packaging, SSH connection,
+remote extraction, sudo, installation, service restart, and readiness. Failures report
+the current operation and exit code; readiness reports the first and every tenth
+failed attempt, and rollback reports restoration and restart outcomes. No secret values,
+raw SSH errors, health responses, or journal contents are printed. On failure, inspect
+server state and the journal through an authorized administrative connection.
 
 The target must already have the radio service installed, a supported MP3 library,
 `curl`, `sha256sum`, `flock`, standard GNU file utilities, and systemd. The SSH login

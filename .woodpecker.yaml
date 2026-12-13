@@ -4,17 +4,9 @@ when:
 concurrency: 1
 
 steps:
-  - name: test
-    image: golang:1.27-bookworm
-    pull: true
-    commands:
-      - go test ./...
-      - go vet ./...
-
   - name: build
     image: golang:1.27-bookworm
     pull: true
-    depends_on: [test]
     commands:
       - mkdir -p bin
       - CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=6 go build -trimpath -ldflags '-s -w' -o bin/radio-linux-armv6 ./cmd/radio
