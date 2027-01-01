@@ -17,9 +17,18 @@ deploy() (
     : "${DEPLOY_HEALTH_URL:?Missing deploy_health_url}"
     : "${DEPLOY_SSH_KEY:?Missing deploy_ssh_key}"
     : "${DEPLOY_KNOWN_HOSTS:?Missing deploy_known_hosts}"
-    case "$DEPLOY_HOST" in -*|*[!a-zA-Z0-9._:-]*) exit 1 ;; esac
-    case "$DEPLOY_USER" in -*|*[!a-zA-Z0-9._-]*) exit 1 ;; esac
-    case "$DEPLOY_PORT" in *[!0-9]*) exit 1 ;; esac
+    case "$DEPLOY_HOST" in
+        -*|*[!a-zA-Z0-9._:-]*) exit 1 ;;
+        *) ;;
+    esac
+    case "$DEPLOY_USER" in
+        -*|*[!a-zA-Z0-9._-]*) exit 1 ;;
+        *) ;;
+    esac
+    case "$DEPLOY_PORT" in
+        *[!0-9]*) exit 1 ;;
+        *) ;;
+    esac
     [ "$DEPLOY_PORT" -ge 1 ] && [ "$DEPLOY_PORT" -le 65535 ]
     case "$DEPLOY_HEALTH_URL" in http://*|https://*) ;; *) exit 1 ;; esac
     umask 077
