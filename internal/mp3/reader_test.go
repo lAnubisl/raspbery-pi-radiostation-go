@@ -6,10 +6,10 @@ import (
 	"testing"
 )
 
-func testFrame(padded bool, crc bool, back int) []byte {
+func testFrame(padded, crc bool, back int) []byte {
 	return testBitrateFrame(128, padded, crc, back)
 }
-func testBitrateFrame(kbps int, padded bool, crc bool, back int) []byte {
+func testBitrateFrame(kbps int, padded, crc bool, back int) []byte {
 	n := 144 * kbps * 1000 / 44100
 	if padded {
 		n++
