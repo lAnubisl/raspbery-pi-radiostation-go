@@ -6,6 +6,8 @@ import (
 	"time"
 )
 
+const contentTypeHeader = "Content-Type"
+
 func (s *Station) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -27,7 +29,7 @@ func (s *Station) Handler() http.Handler {
 		case "/radio.mp3":
 			s.stream(w, r)
 		case "/health":
-			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set(contentTypeHeader, "application/json")
 			w.Header().Set("Cache-Control", "no-store")
 			state := s.Status().State
 			if state != "streaming" && state != "paused" {
@@ -37,7 +39,7 @@ func (s *Station) Handler() http.Handler {
 				json.NewEncoder(w).Encode(map[string]string{"status": "ready"})
 			}
 		case "/status":
-			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set(contentTypeHeader, "application/json")
 			w.Header().Set("Cache-Control", "no-store")
 			json.NewEncoder(w).Encode(s.Status())
 		}
@@ -71,7 +73,7 @@ func (s *Station) stream(w http.ResponseWriter, r *http.Request) {
 		controller.SetWriteDeadline(time.Now())
 	}()
 	defer func() { close(watchDone); <-watcherExited }()
-	w.Header().Set("Content-Type", "audio/mpeg")
+	w.Header().Set(contentTypeHeader, "audio/mpeg")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
