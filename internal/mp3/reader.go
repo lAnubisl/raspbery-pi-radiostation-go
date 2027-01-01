@@ -29,18 +29,9 @@ func New(r io.ReadSeeker, size int64) (*Reader, error) {
 	if size < 4 {
 		return nil, fmt.Errorf("file too short")
 	}
-	end := size
-	if size >= 128 {
-		if _, err := r.Seek(size-128, io.SeekStart); err != nil {
-			return nil, err
-		}
-		var tag [3]byte
-		if _, err := io.ReadFull(r, tag[:]); err != nil {
-			return nil, err
-		}
-		if string(tag[:]) == "TAG" {
-			end -= 128
-		}
+	end, err := findTaggedEnd(r, size)
+	if err != nil {
+		return nil, err
 	}
 	if _, err := r.Seek(0, io.SeekStart); err != nil {
 		return nil, err
@@ -52,49 +43,9 @@ func New(r io.ReadSeeker, size int64) (*Reader, error) {
 	}
 	start := int64(0)
 	if n >= 3 && string(header[:3]) == "ID3" {
-		if n != 10 {
-			return nil, fmt.Errorf("truncated ID3v2 header")
-		}
-		v := header[3]
-		if v < 2 || v > 4 || header[4] == 255 {
-			return nil, fmt.Errorf("unsupported ID3v2 version")
-		}
-		mask := byte(0x3f)
-		if v == 3 {
-			mask = 0x1f
-		}
-		if v == 4 {
-			mask = 0x0f
-		}
-		if header[5]&mask != 0 {
-			return nil, fmt.Errorf("invalid ID3v2 flags")
-		}
-		var length int64
-		for _, b := range header[6:10] {
-			if b&0x80 != 0 {
-				return nil, fmt.Errorf("invalid ID3v2 synchsafe size")
-			}
-			length = length<<7 | int64(b)
-		}
-		start = 10 + length
-		footer := v == 4 && header[5]&0x10 != 0
-		if footer {
-			start += 10
-		}
-		if start > end {
-			return nil, fmt.Errorf("ID3v2 size exceeds file")
-		}
-		if footer {
-			if _, err := r.Seek(start-10, io.SeekStart); err != nil {
-				return nil, err
-			}
-			var f [10]byte
-			if _, err := io.ReadFull(r, f[:]); err != nil {
-				return nil, err
-			}
-			if string(f[:3]) != "3DI" || !bytes.Equal(f[3:], header[3:]) {
-				return nil, fmt.Errorf("invalid ID3v2 footer")
-			}
+		start, err = parseID3v2(r, header[:], n, end)
+		if err != nil {
+			return nil, err
 		}
 	}
 	if end-start < 4 {
@@ -104,6 +55,94 @@ func New(r io.ReadSeeker, size int64) (*Reader, error) {
 		return nil, err
 	}
 	return &Reader{r: r, remaining: end - start, start: start, end: end, offset: start}, nil
+}
+
+func findTaggedEnd(r io.ReadSeeker, size int64) (int64, error) {
+	if size < 128 {
+		return size, nil
+	}
+	if _, err := r.Seek(size-128, io.SeekStart); err != nil {
+		return 0, err
+	}
+	var tag [3]byte
+	if _, err := io.ReadFull(r, tag[:]); err != nil {
+		return 0, err
+	}
+	if string(tag[:]) == "TAG" {
+		return size - 128, nil
+	}
+	return size, nil
+}
+
+func parseID3v2(r io.ReadSeeker, header []byte, n int, end int64) (int64, error) {
+	if n != 10 {
+		return 0, fmt.Errorf("truncated ID3v2 header")
+	}
+	v := header[3]
+	if v < 2 || v > 4 || header[4] == 255 {
+		return 0, fmt.Errorf("unsupported ID3v2 version")
+	}
+	mask, err := id3FlagMask(v)
+	if err != nil {
+		return 0, err
+	}
+	if header[5]&mask != 0 {
+		return 0, fmt.Errorf("invalid ID3v2 flags")
+	}
+	length, err := id3TagLength(header[6:10])
+	if err != nil {
+		return 0, err
+	}
+	start := int64(10) + length
+	footer := v == 4 && header[5]&0x10 != 0
+	if footer {
+		start += 10
+	}
+	if start > end {
+		return 0, fmt.Errorf("ID3v2 size exceeds file")
+	}
+	if footer {
+		if err := validateID3Footer(r, start-10, header); err != nil {
+			return 0, err
+		}
+	}
+	return start, nil
+}
+
+func id3FlagMask(version byte) (byte, error) {
+	switch version {
+	case 3:
+		return 0x1f, nil
+	case 4:
+		return 0x0f, nil
+	default:
+		return 0x3f, nil
+	}
+}
+
+func id3TagLength(size []byte) (int64, error) {
+	var length int64
+	for _, b := range size {
+		if b&0x80 != 0 {
+			return 0, fmt.Errorf("invalid ID3v2 synchsafe size")
+		}
+		length = length<<7 | int64(b)
+	}
+	return length, nil
+}
+
+func validateID3Footer(r io.ReadSeeker, offset int64, header []byte) error {
+	if _, err := r.Seek(offset, io.SeekStart); err != nil {
+		return err
+	}
+	var footer [10]byte
+	if _, err := io.ReadFull(r, footer[:]); err != nil {
+		return err
+	}
+	if string(footer[:3]) != "3DI" || !bytes.Equal(footer[3:], header[3:]) {
+		return fmt.Errorf("invalid ID3v2 footer")
+	}
+	return nil
 }
 
 func (r *Reader) Next() ([]byte, error) {
@@ -181,40 +220,70 @@ func checkSideInfo(side []byte, availableBits int) error {
 	}
 	total := 0
 	for gr := 0; gr < 4; gr++ {
-		total += read(12)
-		if read(9) > 288 {
-			return fmt.Errorf("invalid side information big_values")
+		granuleTotal, err := checkSideInfoGranule(read)
+		if err != nil {
+			return err
 		}
-		read(8)
-		read(4)
-		window := read(1)
-		tables := 3
-		if window != 0 {
-			if read(2) == 0 {
-				return fmt.Errorf("reserved window block type")
-			}
-			read(1)
-			tables = 2
-		}
-		for i := 0; i < tables; i++ {
-			table := read(5)
-			if table == 4 || table == 14 {
-				return fmt.Errorf("reserved Huffman table in side information")
-			}
-		}
-		if window != 0 {
-			read(9)
-		} else {
-			region0 := read(4)
-			region1 := read(3)
-			if region0+region1 > 20 {
-				return fmt.Errorf("invalid side information regions")
-			}
-		}
-		read(3)
+		total += granuleTotal
 	}
 	if total > availableBits {
 		return fmt.Errorf("side information audio length exceeds available reservoir")
+	}
+	return nil
+}
+
+func checkSideInfoGranule(read func(int) int) (int, error) {
+	part2_3Length := read(12)
+	if read(9) > 288 {
+		return 0, fmt.Errorf("invalid side information big_values")
+	}
+	read(8)
+	read(4)
+	window := read(1)
+	tables := 3
+	if window != 0 {
+		if err := checkWindowBlock(read); err != nil {
+			return 0, err
+		}
+		tables = 2
+	}
+	if err := checkHuffmanTables(read, tables); err != nil {
+		return 0, err
+	}
+	if err := checkSideInfoRegions(read, window); err != nil {
+		return 0, err
+	}
+	read(3)
+	return part2_3Length, nil
+}
+
+func checkWindowBlock(read func(int) int) error {
+	if read(2) == 0 {
+		return fmt.Errorf("reserved window block type")
+	}
+	read(1)
+	return nil
+}
+
+func checkHuffmanTables(read func(int) int, tables int) error {
+	for i := 0; i < tables; i++ {
+		table := read(5)
+		if table == 4 || table == 14 {
+			return fmt.Errorf("reserved Huffman table in side information")
+		}
+	}
+	return nil
+}
+
+func checkSideInfoRegions(read func(int) int, window int) error {
+	if window != 0 {
+		read(9)
+		return nil
+	}
+	region0 := read(4)
+	region1 := read(3)
+	if region0+region1 > 20 {
+		return fmt.Errorf("invalid side information regions")
 	}
 	return nil
 }
